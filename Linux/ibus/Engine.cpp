@@ -240,7 +240,18 @@ static gboolean vikey_process_key_event(IBusEngine* engine, guint keyval, guint 
         if (!(flags & (core::F_CONTROL | core::F_ALT | core::F_WIN))) {
             if (keyval == IBUS_KEY_BackSpace && !_pre.empty()) { _pre.pop_back(); showPre(); return TRUE; }
             gunichar ch = ibus_keyval_to_unicode(keyval);
-            if (ch >= 0x20 && ch != 0x7F && keyval != IBUS_KEY_Return && keyval != IBUS_KEY_KP_Enter && keyval != IBUS_KEY_Tab) { _pre += (char32_t)ch; trimPre(); showPre(); return TRUE; }
+            if (ch >= 0x20 && ch != 0x7F && keyval != IBUS_KEY_Return && keyval != IBUS_KEY_KP_Enter && keyval != IBUS_KEY_Tab) {
+                bool wordChar = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == ' ';
+                if (!wordChar) {
+                    // punctuation never joins a Telex word, and the core's look-back memory resets at every
+                    // punctuation break (only space-separated words can still be rewritten), so it can be committed
+                    // right away. Held in the pre-edit it never reaches a terminal app at all: "/" sat there
+                    // uncommitted and the slash menus of Claude Code, Codex and friends never opened
+                    flushPre(); commitRaw(std::u32string(1, (char32_t)ch));
+                    return TRUE;
+                }
+                _pre += (char32_t)ch; trimPre(); showPre(); return TRUE;
+            }
         }
         flushPre();   // Enter, Tab, Backspace with nothing pending, arrows, shortcuts: the app gets the text first
     }
