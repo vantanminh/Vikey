@@ -218,6 +218,7 @@ void buildMain(GtkApplication* app) {
     _loginSw = gtk_switch_new(); gtk_widget_set_valign(_loginSw, GTK_ALIGN_CENTER); gtk_widget_set_sensitive(_loginSw, FALSE);
     GtkWidget* lr = row(g5, "Mở Vikey khi đăng nhập", "IBus tự mở Vikey mỗi khi bạn đăng nhập, khi Vikey có trong Cài đặt › Bàn phím › Nguồn nhập."); adw_action_row_add_suffix(ADW_ACTION_ROW(lr), _loginSw);
     switchRow(g5, "Tự động cập nhật", "Mỗi ngày Vikey kiểm tra bản mới trên vikey.app và báo cho bạn khi có. Bản mới cài bằng gói .deb/.rpm từ vikey.app.", "AutoUpdate", 1);
+    switchRow(g5, "Gõ trực tiếp trong terminal (thử nghiệm)", "Trong terminal (Claude Code, Codex…), chữ cái được gửi vào app ngay khi gõ thay vì giữ trong vùng nháp: menu lệnh / lọc trực tiếp, Enter gửi ngay. Thử nghiệm: trên một số máy Wayland, sửa dấu tiếng Việt trong terminal có thể bị lỗi — tắt lại nếu gặp.", "DirectInTerminals", 0);
     switchRow(g5, "Tự gửi báo cáo lỗi", "Khi Vikey bị thoát đột ngột, tự gửi báo cáo lỗi lần mở sau mà không hỏi. Báo cáo chỉ có thông tin kỹ thuật: vị trí lỗi trong mã, phiên bản Vikey và Linux. Không có chữ bạn đã gõ.", "CrashReportsAuto", 0);
     // send feedback (main, 1.0.25): opens vikey.app/feedback in the browser, with the platform and version
     GtkWidget* fb = row(g5, "Góp ý", "Báo lỗi hoặc góp ý cho Vikey: mở trang vikey.app/feedback trong trình duyệt.");   // same row as the Mac's

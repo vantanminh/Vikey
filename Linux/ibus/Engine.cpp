@@ -55,8 +55,13 @@ static bool _surroundingSeen = false;      // the focused app has sent its surro
 static int _reportedCursor = -1;           // where it last said the cursor is (-1: not since focus_in)
 static const bool _clampDeletes = surroundingClampNeeded(getenv("XDG_SESSION_TYPE"), getenv("XDG_CURRENT_DESKTOP"));   // GNOME Wayland (#32)
 static std::u32string _pre;                // pre-edit text not committed yet
+// experimental direct mode for terminals ("DirectInTerminals"): letters commit straight away and rewrites delete
+// with forwarded BackSpace keys, so live filters (a terminal app's slash menu) update as you type. Forwarded keys
+// are dropped on some Wayland desktops: then letters commit but rewrites can't delete, so it stays opt-in.
+static bool directTerminals() { return prefs::getInt("DirectInTerminals", 0) != 0; }
 static bool preeditMode() {
     if (!_active || !(_active->caps & IBUS_CAP_PREEDIT_TEXT)) return false;
+    if (directTerminals()) return false;
     return !(_active->caps & IBUS_CAP_SURROUNDING_TEXT) || !_surroundingSeen;
 }
 static void showPre() {
@@ -83,7 +88,9 @@ static void outBackspaces(int n) {
         int k = std::min<int>(n, (int)_pre.size()); _pre.erase(_pre.size() - k); n -= k; showPre();
         if (n <= 0) return;   // more than the pre-edit holds: the app has to delete committed text (rare; best effort below)
     }
-    if (_active->caps & IBUS_CAP_SURROUNDING_TEXT) { if (_clampDeletes) n = surroundingDeleteCount(n, _reportedCursor); if (n > 0) ibus_engine_delete_surrounding_text(IBUS_ENGINE(_active), -n, n); }   // the app's last report, not IBus's copy: that one drops by our deletes, skips our commits and outlives focus_in
+    // delete_surrounding_text only where the app really answers surrounding-text reports: on Wayland the desktop
+    // claims the cap for every app, but terminals ignore the delete, so there the delete is forwarded BackSpaces
+    if ((_active->caps & IBUS_CAP_SURROUNDING_TEXT) && _surroundingSeen) { if (_clampDeletes) n = surroundingDeleteCount(n, _reportedCursor); if (n > 0) ibus_engine_delete_surrounding_text(IBUS_ENGINE(_active), -n, n); }   // the app's last report, not IBus's copy: that one drops by our deletes, skips our commits and outlives focus_in
     else for (int i = 0; i < n; i++) { ibus_engine_forward_key_event(IBUS_ENGINE(_active), IBUS_KEY_BackSpace, 14, 0); ibus_engine_forward_key_event(IBUS_ENGINE(_active), IBUS_KEY_BackSpace, 14, IBUS_RELEASE_MASK); }
 }
 static void outText(const std::u32string& t) {
@@ -252,6 +259,17 @@ static gboolean vikey_process_key_event(IBusEngine* engine, guint keyval, guint 
                 }
                 _pre += (char32_t)ch; trimPre(); showPre(); return TRUE;
             }
+        }
+        if (!_pre.empty() && (keyval == IBUS_KEY_Return || keyval == IBUS_KEY_KP_Enter || keyval == IBUS_KEY_Tab || keyval == IBUS_KEY_ISO_Left_Tab)) {
+            // commit, then forward the key itself: letting it pass instead races the commit on Wayland — the key
+            // can reach the app before the text it was meant to send, so the first Enter just closed the pre-edit
+            // and only a second one submitted. Worst case (a desktop that drops forwarded keys) the key is lost
+            // here but the pre-edit is empty for the next press, which passes through: same as before.
+            flushPre();
+            guint st = state & (IBUS_SHIFT_MASK | IBUS_CONTROL_MASK | IBUS_MOD1_MASK | IBUS_SUPER_MASK);
+            ibus_engine_forward_key_event(engine, keyval, keycode, st);
+            ibus_engine_forward_key_event(engine, keyval, keycode, st | IBUS_RELEASE_MASK);
+            return TRUE;
         }
         flushPre();   // Enter, Tab, Backspace with nothing pending, arrows, shortcuts: the app gets the text first
     }
